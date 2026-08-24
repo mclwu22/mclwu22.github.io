@@ -332,9 +332,11 @@ footer{padding:32px 0 54px; color:var(--fg-soft); font-size:14px}
     </summary>
     <div class="proj-body">
     <p>
-      A course reproduction of TIGER, in two halves: a PySpark stage turning 59.77M raw reviews into a
+      A course reproduction of TIGER, in two halves: a PySpark stage turning 59.8M raw reviews into a
       leave-one-out benchmark, and an RQ-VAE compressing frozen Sentence-T5 embeddings into discrete
-      Semantic IDs for generative retrieval. Mostly an exercise in measuring where the time actually goes.
+      Semantic IDs, which a 17.6M-parameter T5 encoder-decoder then generates directly under constrained
+      beam search. End to end it reaches roughly <b>3&times; a popularity baseline</b> on Recall@5/10 and
+      NDCG@5/10 — modest in absolute terms, but the full generative-retrieval path works.
       <a href="projects/generative-recsys.html">Full write-up &rarr;</a>
     </p>
     </div>

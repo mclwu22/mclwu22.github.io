@@ -66,6 +66,18 @@ p{margin:0 0 14px}
 .tbl td{padding:5px 14px 5px 0; border-bottom:1px solid var(--line); vertical-align:top}
 .tbl td:first-child{color:var(--fg-soft); white-space:nowrap}
 .tbl tr:last-child td{border-bottom:none}
+.restbl{width:100%; border-collapse:collapse; font-size:15px; margin:14px 0 4px;
+        font-variant-numeric:tabular-nums}
+.restbl th{text-align:right; font-weight:650; font-size:13px; letter-spacing:.03em;
+           text-transform:uppercase; color:var(--fg-soft); padding:0 0 7px 14px; border-bottom:1px solid var(--line)}
+.restbl th:first-child{text-align:left; padding-left:0}
+.restbl td{text-align:right; padding:7px 0 7px 14px; border-bottom:1px solid var(--line)}
+.restbl td:first-child{text-align:left; padding-left:0; color:var(--fg-soft)}
+.restbl td.win{font-weight:660; color:var(--fg)}
+.restbl td.gain{color:var(--accent); font-weight:660}
+.restbl tr:last-child td{border-bottom:none}
+.caveat{font-size:15px; color:var(--fg-soft); border-left:3px solid var(--line);
+        padding:2px 0 2px 14px; margin:16px 0 0}
 .arrow{color:var(--fg-soft)}
 
 .learn{display:grid; grid-template-columns:1fr 1fr; gap:28px}
@@ -88,11 +100,11 @@ footer{padding:30px 0 52px; color:var(--fg-soft); font-size:14px}
   <p class="summary">
     An end-to-end generative sequential recommendation pipeline built in two connected halves: a PySpark stage
     that turns 59.77M raw Amazon reviews into a clean leave-one-out benchmark, and a reproduction of TIGER —
-    RQ-VAE Semantic IDs feeding generative retrieval. Everything runs on one machine (32 cores, 251 GB RAM,
-    RTX 6000 Ada): no cluster, no cloud. The Spark half retraces a pipeline demonstrated in the course,
-    rebuilt and instrumented from scratch; the TIGER half is my own implementation. Either way the point was
-    less to hit a number than to measure where the time actually goes, and to report what the measurements
-    said even when they said "no effect."
+    RQ-VAE Semantic IDs feeding generative retrieval, end to end. Everything runs on one workstation
+    (32 cores, 251 GB RAM, one RTX 6000 Ada): no cluster, no cloud. The Spark half retraces a pipeline
+    demonstrated in the course, rebuilt and instrumented from scratch; the TIGER half is my own
+    implementation. Alongside the retrieval result, much of the work went into measuring where the time
+    actually goes — and reporting what the measurements said even when they said "no effect."
   </p>
   <div class="badges">
     <span class="badge">PySpark</span>
@@ -213,18 +225,31 @@ footer{padding:30px 0 52px; color:var(--fg-soft); font-size:14px}
   </div>
 
   <div class="part">
-    <div class="kicker">Stage 2 — architecture and evaluation protocol</div>
+    <div class="kicker">Stage 2 — trained</div>
     <h3>Generative retrieval over the Semantic ID space</h3>
-    <div class="meta">T5 encoder-decoder · constrained beam search</div>
+    <div class="meta">T5-style encoder-decoder, 17.6M parameters · constrained beam search</div>
     <p>
       Stage 2 turns retrieval into sequence generation. Each user's interaction history is rewritten as a
-      sequence of semantic tokens, and a T5 encoder-decoder is trained to generate the Semantic ID of the next
-      item directly — replacing an embedding lookup over a 715k-item catalog with a decode over a
-      four-token vocabulary. Decoding is constrained so that beam search can only emit valid, in-catalog ID
-      prefixes, and the model is scored with Recall@K and NDCG@K on the leave-one-out split built in Part A.
+      sequence of semantic tokens, and a T5-style encoder-decoder generates the Semantic ID of the next item
+      directly — replacing a similarity search over a 715K-item catalog with a decode over a four-token
+      vocabulary. Decoding is constrained so beam search can only emit valid, in-catalog ID prefixes. Trained
+      for 20 epochs with a clean monotonic curve.
     </p>
-    <p>
-      <em>Training results for Stage 2 are not reported here.</em>
+
+    <table class="restbl">
+      <tr><th>Leave-one-out, 20,000 users</th><th>Model</th><th>Popularity</th><th>Gain</th></tr>
+      <tr><td>Recall@5</td>  <td class="win">0.0070</td><td>0.0023</td><td class="gain">3.0&times;</td></tr>
+      <tr><td>NDCG@5</td>    <td class="win">0.0046</td><td>0.0015</td><td class="gain">3.1&times;</td></tr>
+      <tr><td>Recall@10</td> <td class="win">0.0100</td><td>0.0036</td><td class="gain">2.8&times;</td></tr>
+      <tr><td>NDCG@10</td>   <td class="win">0.0055</td><td>0.0019</td><td class="gain">2.9&times;</td></tr>
+    </table>
+
+    <p class="caveat">
+      Absolute recall is modest, and that is expected here: Amazon Reviews 2023 is a large, hard catalog, the
+      three categories are mixed rather than evaluated separately, and this is a deliberately compact
+      reproduction — <code>sentence-t5-base</code> embeddings and a 17.6M-parameter decoder on one GPU. The
+      claim is not state of the art. It is that the full generative-retrieval path works end to end, and beats
+      a non-trivial baseline by roughly <b>3&times; on every metric</b> rather than on a cherry-picked one.
     </p>
   </div>
 </div></section>
@@ -267,14 +292,16 @@ footer{padding:30px 0 52px; color:var(--fg-soft); font-size:14px}
 <section><div class="wrap">
   <h2>Next steps</h2>
   <ol class="next">
-    <li>Train the Stage 2 T5 encoder-decoder on the semantic token sequences and report Recall@K / NDCG@K
-        against sequential baselines on the Part A split.</li>
-    <li>Ablate the collision token: measure how much of the retrieval quality depends on the 4th token that
-        disambiguates the 231.6k colliding items.</li>
-    <li>Test whether Semantic ID structure helps in the cold-start regime, where a generative decoder should
-        degrade more gracefully than an ID-embedding lookup.</li>
-    <li>Capture Spark UI execution traces to back the Part A timings with stage-level evidence rather than
-        wall-clock alone.</li>
+    <li>Evaluate per category rather than on the mixed three-category catalog, where a shared Semantic ID
+        space is hardest, and compare against a sequential baseline (SASRec-style) rather than popularity
+        alone.</li>
+    <li>Ablate the collision token: measure how much retrieval quality depends on the 4th token that
+        disambiguates colliding items.</li>
+    <li>Scale the compact setup — a larger sentence encoder and decoder — to separate "the method works" from
+        "the method is under-parameterized here."</li>
+    <li>Test the cold-start regime, where a generative decoder over semantic tokens should degrade more
+        gracefully than an ID-embedding lookup.</li>
+    <li>Capture Spark UI execution traces to back the Part A timings with stage-level evidence.</li>
   </ol>
 </div></section>
 
